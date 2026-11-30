@@ -1,0 +1,118 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
+import '../models/bill_item_model.dart';
+
+class ParsedBillResult {
+  final String title;
+  final List<BillItemModel> items;
+  final double taxAndFee;
+  final double discount;
+
+  ParsedBillResult({
+    required this.title,
+    required this.items,
+    required this.taxAndFee,
+    required this.discount,
+  });
+}
+
+class GeminiService {
+  final Dio _dio = Dio();
+  static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
+  static const String _model = 'gemini-2.5-flash';
+
+  Future<ParsedBillResult> parseReceiptImage(Uint8List imageBytes) async {
+    if (_apiKey.isEmpty) {
+      throw Exception(
+          'Chưa nạp GEMINI_API_KEY! Hãy chạy app bằng phím F5 trong VS Code.');
+    }
+
+    final String base64Image = base64Encode(imageBytes);
+
+    const String prompt = '''
+Bạn là chuyên gia đọc hóa đơn (bill) ăn uống, mua sắm tại Việt Nam.
+Hãy phân tích hình ảnh hóa đơn này và trích xuất thông tin dưới dạng JSON thuần túy (KHÔNG dùng markdown ```json).
+
+Cấu trúc JSON bắt buộc:
+{
+  "title": "Tên quán ăn hoặc cửa hàng (nếu không thấy thì ghi 'Hóa đơn ăn uống')",
+  "items": [
+    {
+      "name": "Tên món ăn (gộp số lượng vào tên nếu có, VD: '2x Trà đào')",
+      "price": 50000
+    }
+  ],
+  "taxAndFee": 0,
+  "discount": 0
+}
+
+Quy tắc quan trọng:
+1. "price" là TỔNG THÀNH TIỀN của dòng món đó (đơn giá x số lượng), kiểu số nguyên/thực (VD: 150000, không có dấu chấm/phẩy hay chữ đ).
+2. Không đưa các dòng "Tổng cộng", "Thành tiền", "Tiền khách đưa", "Tiền thừa" vào danh sách "items".
+3. "taxAndFee" là tổng tiền VAT, thuế, phí phục vụ (nếu không có để 0).
+4. "discount" là tổng tiền giảm giá, voucher, khuyến mãi (luôn để số dương, không có để 0).
+''';
+
+    final String url =
+        '[https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent?key=$_apiKey](https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent?key=$_apiKey)';
+
+    try {
+      final response = await _dio.post(
+        url,
+        options: Options(headers: {'Content-Type': 'application/json'}),
+        data: {
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt},
+                {
+                  'inline_data': {
+                    'mime_type': 'image/jpeg',
+                    'data': base64Image,
+                  }
+                }
+              ]
+            }
+          ],
+          'generationConfig': {
+            'responseMimeType': 'application/json',
+            'temperature': 0.1,
+          }
+        },
+      );
+
+      final rawText =
+          response.data['candidates'][0]['content']['parts'][0]['text'] as String;
+      final cleanJson =
+          rawText.replaceAll('```json', '').replaceAll('```', '').trim();
+      final Map<String, dynamic> decoded = jsonDecode(cleanJson);
+
+      final List<dynamic> rawItems = decoded['items'] ?? [];
+      final List<BillItemModel> parsedItems = [];
+
+      for (int i = 0; i < rawItems.length; i++) {
+        final itemMap = rawItems[i];
+        parsedItems.add(
+          BillItemModel(
+            id: '${DateTime.now().millisecondsSinceEpoch}_$i',
+            name: itemMap['name']?.toString() ?? 'Món ${i + 1}',
+            price: (itemMap['price'] as num?)?.toDouble() ?? 0.0,
+          ),
+        );
+      }
+
+      return ParsedBillResult(
+        title: decoded['title']?.toString() ?? 'Hóa đơn ăn uống',
+        items: parsedItems,
+        taxAndFee: (decoded['taxAndFee'] as num?)?.toDouble() ?? 0.0,
+        discount: (decoded['discount'] as num?)?.toDouble() ?? 0.0,
+      );
+    } on DioException catch (e) {
+      final errorMsg = e.response?.data?['error']?['message'] ?? e.message;
+      throw Exception('Lỗi gọi AI Gemini: $errorMsg');
+    } catch (e) {
+      throw Exception('Không thể đọc dữ liệu từ hóa đơn: $e');
+    }
+  }
+}
