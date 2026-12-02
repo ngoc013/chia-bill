@@ -1,12 +1,13 @@
 import 'bill_item_model.dart';
 
 class BillModel {
-  final String id; 
-  final String title; 
-  final DateTime createdAt; 
-  final List<BillItemModel> items; 
-  final double taxAndFee; 
-  final double discount; 
+  final String id;
+  final String title;
+  final DateTime createdAt;
+  final List<BillItemModel> items;
+  final double taxAndFee;
+  final double discount;
+  final List<String> paidPersonIds;
 
   const BillModel({
     required this.id,
@@ -15,6 +16,7 @@ class BillModel {
     this.items = const [],
     this.taxAndFee = 0.0,
     this.discount = 0.0,
+    this.paidPersonIds = const [],
   });
 
   double get subtotal {
@@ -23,9 +25,8 @@ class BillModel {
 
   double get grandTotal {
     final total = subtotal + taxAndFee - discount;
-    return total < 0 ? 0 : total; 
+    return total < 0 ? 0 : total;
   }
-
 
   Map<String, double> calculatePerPerson() {
     final Map<String, double> rawTotals = {};
@@ -55,6 +56,20 @@ class BillModel {
     return finalTotals;
   }
 
+  int get totalParticipantsCount {
+    final perPerson = calculatePerPerson();
+    return perPerson.values.where((v) => v > 0).length;
+  }
+
+  int get unpaidCount {
+    final perPerson = calculatePerPerson();
+    return perPerson.entries
+        .where((e) => e.value > 0 && !paidPersonIds.contains(e.key))
+        .length;
+  }
+
+  bool get isAllPaid => totalParticipantsCount > 0 && unpaidCount == 0;
+
   BillModel copyWith({
     String? id,
     String? title,
@@ -62,6 +77,7 @@ class BillModel {
     List<BillItemModel>? items,
     double? taxAndFee,
     double? discount,
+    List<String>? paidPersonIds,
   }) {
     return BillModel(
       id: id ?? this.id,
@@ -70,6 +86,7 @@ class BillModel {
       items: items ?? this.items,
       taxAndFee: taxAndFee ?? this.taxAndFee,
       discount: discount ?? this.discount,
+      paidPersonIds: paidPersonIds ?? this.paidPersonIds,
     );
   }
 
@@ -81,6 +98,7 @@ class BillModel {
       'items': items.map((e) => e.toMap()).toList(),
       'taxAndFee': taxAndFee,
       'discount': discount,
+      'paidPersonIds': paidPersonIds,
     };
   }
 
@@ -95,6 +113,9 @@ class BillModel {
           .toList(),
       taxAndFee: (map['taxAndFee'] as num?)?.toDouble() ?? 0.0,
       discount: (map['discount'] as num?)?.toDouble() ?? 0.0,
+      paidPersonIds: (map['paidPersonIds'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
     );
   }
 }

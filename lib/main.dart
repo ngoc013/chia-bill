@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'core/constants/app_constants.dart';
-import 'providers/bank_provider.dart';
-import 'models/bank_model.dart';
-import 'screens/bank_profile_screen.dart';
+import 'screens/home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,6 +12,7 @@ void main() async {
   await Hive.openBox(AppConstants.contactsBox);
   await Hive.openBox(AppConstants.billsBox);
   await Hive.openBox(AppConstants.banksCacheBox);
+
   runApp(const ProviderScope(child: ChiaBillApp()));
 }
 
@@ -29,7 +28,7 @@ class ChiaBillApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
       ),
-      home: const BankProfileScreen()
+      home: const HomeScreen(),
     );
   }
 }

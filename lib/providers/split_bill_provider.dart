@@ -39,7 +39,7 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
     return SplitBillState(
       currentBill: BillModel(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: 'Chầu ăn uống mới',
+        title: 'Hóa đơn mới',
         createdAt: DateTime.now(),
       ),
     );
@@ -138,7 +138,7 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
     state = SplitBillState(
       currentBill: BillModel(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: 'Chầu ăn uống mới',
+        title: 'Hóa đơn mới',
         createdAt: DateTime.now(),
       ),
     );

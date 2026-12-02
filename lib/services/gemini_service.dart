@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
+
 import '../models/bill_item_model.dart';
 
 class ParsedBillResult {
@@ -20,12 +22,16 @@ class ParsedBillResult {
 class GeminiService {
   final Dio _dio = Dio();
   static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY');
-  static const String _model = 'gemini-2.5-flash';
+  static const List<String> _fallbackModels = [
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-pro',
+  ];
 
   Future<ParsedBillResult> parseReceiptImage(Uint8List imageBytes) async {
     if (_apiKey.isEmpty) {
-      throw Exception(
-          'Chưa nạp GEMINI_API_KEY! Hãy chạy app bằng phím F5 trong VS Code.');
+      throw Exception('Chưa nạp GEMINI_API_KEY!');
     }
 
     final String base64Image = base64Encode(imageBytes);
@@ -54,65 +60,81 @@ Quy tắc quan trọng:
 4. "discount" là tổng tiền giảm giá, voucher, khuyến mãi (luôn để số dương, không có để 0).
 ''';
 
-    final String url =
-    'https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent?key=$_apiKey';
+    String lastErrorMsg = '';
 
-    try {
-      final response = await _dio.post(
-        url,
-        options: Options(headers: {'Content-Type': 'application/json'}),
-        data: {
-          'contents': [
-            {
-              'parts': [
-                {'text': prompt},
-                {
-                  'inline_data': {
-                    'mime_type': 'image/jpeg',
-                    'data': base64Image,
-                  }
-                }
-              ]
-            }
-          ],
-          'generationConfig': {
-            'responseMimeType': 'application/json',
-            'temperature': 0.1,
-          }
-        },
-      );
-
-      final rawText =
-          response.data['candidates'][0]['content']['parts'][0]['text'] as String;
-      final cleanJson =
-          rawText.replaceAll('```json', '').replaceAll('```', '').trim();
-      final Map<String, dynamic> decoded = jsonDecode(cleanJson);
-
-      final List<dynamic> rawItems = decoded['items'] ?? [];
-      final List<BillItemModel> parsedItems = [];
-
-      for (int i = 0; i < rawItems.length; i++) {
-        final itemMap = rawItems[i];
-        parsedItems.add(
-          BillItemModel(
-            id: '${DateTime.now().millisecondsSinceEpoch}_$i',
-            name: itemMap['name']?.toString() ?? 'Món ${i + 1}',
-            price: (itemMap['price'] as num?)?.toDouble() ?? 0.0,
-          ),
+    for (final model in _fallbackModels) {
+      final String url =
+          'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$_apiKey';
+      try {
+        final response = await _dio.post(
+          url,
+          options: Options(headers: {'Content-Type': 'application/json'}),
+          data: {
+            'contents': [
+              {
+                'parts': [
+                  {'text': prompt},
+                  {
+                    'inline_data': {
+                      'mime_type': 'image/jpeg',
+                      'data': base64Image,
+                    },
+                  },
+                ],
+              },
+            ],
+            'generationConfig': {
+              'responseMimeType': 'application/json',
+              'temperature': 0.1,
+            },
+          },
         );
-      }
 
-      return ParsedBillResult(
-        title: decoded['title']?.toString() ?? 'Hóa đơn ăn uống',
-        items: parsedItems,
-        taxAndFee: (decoded['taxAndFee'] as num?)?.toDouble() ?? 0.0,
-        discount: (decoded['discount'] as num?)?.toDouble() ?? 0.0,
-      );
-    } on DioException catch (e) {
-      final errorMsg = e.response?.data?['error']?['message'] ?? e.message;
-      throw Exception('Lỗi gọi AI Gemini: $errorMsg');
-    } catch (e) {
-      throw Exception('Không thể đọc dữ liệu từ hóa đơn: $e');
+        final rawText =
+            response.data['candidates'][0]['content']['parts'][0]['text']
+                as String;
+        final cleanJson = rawText
+            .replaceAll('```json', '')
+            .replaceAll('```', '')
+            .trim();
+        final Map<String, dynamic> decoded = jsonDecode(cleanJson);
+
+        final List<dynamic> rawItems = decoded['items'] ?? [];
+        final List<BillItemModel> parsedItems = [];
+
+        for (int i = 0; i < rawItems.length; i++) {
+          final itemMap = rawItems[i];
+          parsedItems.add(
+            BillItemModel(
+              id: '${DateTime.now().millisecondsSinceEpoch}_$i',
+              name: itemMap['name']?.toString() ?? 'Món ${i + 1}',
+              price: (itemMap['price'] as num?)?.toDouble() ?? 0.0,
+            ),
+          );
+        }
+
+        return ParsedBillResult(
+          title: decoded['title']?.toString() ?? 'Hóa đơn ăn uống',
+          items: parsedItems,
+          taxAndFee: (decoded['taxAndFee'] as num?)?.toDouble() ?? 0.0,
+          discount: (decoded['discount'] as num?)?.toDouble() ?? 0.0,
+        );
+      } on DioException catch (e) {
+        final statusCode = e.response?.statusCode;
+        lastErrorMsg =
+            e.response?.data?['error']?['message']?.toString() ??
+            'Mã lỗi ${e.response?.statusCode ?? e.type.name}: ${e.error ?? e.message}';
+
+        if (statusCode == 503 || statusCode == 429 || statusCode == 404) {
+          await Future.delayed(const Duration(milliseconds: 500));
+          continue;
+        }
+        throw Exception('Lỗi gọi AI Gemini: $lastErrorMsg');
+      } catch (e) {
+        throw Exception('Không thể đọc dữ liệu từ hóa đơn: $e');
+      }
     }
+
+    throw Exception('Lỗi gọi AI Gemini: $lastErrorMsg');
   }
 }
