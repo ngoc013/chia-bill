@@ -55,7 +55,7 @@ Quy tắc quan trọng:
 ''';
 
     final String url =
-        '[https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent?key=$_apiKey](https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent?key=$_apiKey)';
+    'https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent?key=$_apiKey';
 
     try {
       final response = await _dio.post(
