@@ -39,4 +39,4 @@ final bankListProvider = FutureProvider<List<BankModel>>((ref) async {
     // Nếu cả mạng lẫn bộ nhớ đệm đều trống (lần đầu mở app mà không có mạng) -> Báo lỗi
     rethrow;
   }
-});
+}); 

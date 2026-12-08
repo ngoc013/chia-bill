@@ -1,6 +1,8 @@
 import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce/hive.dart';
+
 import '../core/constants/app_constants.dart';
 import '../models/bill_item_model.dart';
 import '../models/bill_model.dart';
@@ -46,11 +48,19 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
   }
 
   Future<void> scanReceipt(
-      Uint8List imageBytes, List<String> defaultFriendIds) async {
+    Uint8List imageBytes,
+    List<String> defaultFriendIds,
+  ) async {
     state = state.copyWith(isScanning: true, clearError: true);
 
     try {
       final result = await _geminiService.parseReceiptImage(imageBytes);
+
+      if (!result.isReceipt || result.items.isEmpty) {
+        throw const FormatException(
+          'Ảnh này không phải hóa đơn hợp lệ. Vui lòng chọn ảnh có các dòng hàng hóa hoặc dịch vụ.',
+        );
+      }
 
       final itemsWithDefaultPeople = result.items
           .map((item) => item.copyWith(sharedByIds: defaultFriendIds))
@@ -65,14 +75,14 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
         discount: result.discount,
       );
 
-      state = state.copyWith(
-        currentBill: scannedBill,
-        isScanning: false,
-      );
+      state = state.copyWith(currentBill: scannedBill, isScanning: false);
     } catch (e) {
       state = state.copyWith(
         isScanning: false,
-        errorMessage: e.toString().replaceAll('Exception: ', ''),
+        errorMessage: e
+            .toString()
+            .replaceAll('Exception: ', '')
+            .replaceAll('FormatException: ', ''),
       );
     }
   }
@@ -100,8 +110,9 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
   }
 
   void removeItem(String itemId) {
-    final updatedItems =
-        state.currentBill.items.where((item) => item.id != itemId).toList();
+    final updatedItems = state.currentBill.items
+        .where((item) => item.id != itemId)
+        .toList();
     state = state.copyWith(
       currentBill: state.currentBill.copyWith(items: updatedItems),
     );
@@ -150,7 +161,8 @@ class SplitBillNotifier extends Notifier<SplitBillState> {
   }
 }
 
-final splitBillProvider =
-    NotifierProvider<SplitBillNotifier, SplitBillState>(() {
-  return SplitBillNotifier();
-});
+final splitBillProvider = NotifierProvider<SplitBillNotifier, SplitBillState>(
+  () {
+    return SplitBillNotifier();
+  },
+);
