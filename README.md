@@ -1,6 +1,6 @@
 # Chia Bill AI - Ứng dụng Chia Tiền & Thanh Toán VietQR Thông Minh
 
-Ứng dụng di động phát triển bằng **Flutter**, giúp tự động hóa quá trình chia hóa đơn ăn uống bằng **Google Gemini Vision AI**, tính toán chi phí công bằng theo tỷ lệ và tạo mã **VietQR** cá nhân hóa cho từng thành viên.
+Ứng dụng di động phát triển bằng **Flutter**, giúp tự động hóa quá trình chia hóa đơn ăn uống bằng **Google Gemini API**, tính toán chi phí công bằng theo tỷ lệ và tạo mã **VietQR** cá nhân hóa cho từng thành viên.
 
 ---
 
